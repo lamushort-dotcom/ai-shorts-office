@@ -3,51 +3,50 @@
  * https://developers.cloudflare.com/workers/wrangler/configuration/
  */
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "ai-shorts-office",
-	"main": "worker/index.ts",
-	"compatibility_date": "2025-10-08",
-	"assets": {
-		"directory": "./dist",
-		"not_found_handling": "single-page-application"
-	},
-	"observability": {
-		"enabled": true
-	},
-	/**
-	 * Workflows
-	 * Define Workflows to orchestrate multi-step processes
-	 * https://developers.cloudflare.com/workflows/
-	 */
-	"workflows": [
-		{
-			"name": "my-workflow",
-			"binding": "MY_WORKFLOW",
-			"class_name": "MyWorkflow"
-		}
-	],
-	/**
-	 * Durable Objects
-	 * Used for WebSocket state management and real-time updates
-	 * https://developers.cloudflare.com/durable-objects/
-	 */
-	"durable_objects": {
-		"bindings": [
-			{
-				"name": "WORKFLOW_STATUS",
-				"class_name": "WorkflowStatusDO"
-			}
-		]
-	},
-	/**
-	 * Migrations
-	 * Required for Durable Objects
-	 */
-	"migrations": [
-		{
-			"tag": "v1",
-			"new_sqlite_classes": ["WorkflowStatusDO"]
-		}
-	],
-	"upload_source_maps": true
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-shorts-office",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // 1. Jadwal Otomatis (Cron Trigger) - Jalankan Chief Orchestrator setiap 6 jam
+  "triggers": {
+    "crons": ["0 */6 * * *"]
+  },
+
+  // 2. Binding Workers AI (Untuk model LLM gratis/ringan)
+  "ai": {
+    "binding": "AI"
+  },
+
+  // 3. Binding Database D1 (Pelacakan status video & metrik)
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shorts_office_db",
+      "database_id": "GANTI_DENGAN_ID_D1_ANDA"
+    }
+  ],
+
+  // 4. Binding Penyimpanan R2 (Video mentah & hasil edit)
+  "r2_buckets": [
+    {
+      "binding": "RAW_VIDEOS",
+      "bucket_name": "raw-videos"
+    },
+    {
+      "binding": "PROCESSED_CLIPS",
+      "bucket_name": "processed-clips"
+    }
+  ],
+
+  // 5. Binding Cloudflare Workflows (Agen #1: Chief Orchestrator)
+  "workflows": [
+    {
+      "name": "chief-orchestrator",
+      "binding": "ORCHESTRATOR_WORKFLOW",
+      "class_name": "ChiefOrchestrator"
+    }
+  ]
 }
+
