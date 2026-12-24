@@ -1,39 +1,20 @@
-# Cloudflare Workflows Starter Template
+# AI Shorts Office
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/templates/tree/main/workflows-starter-template)
+Cloudflare Worker framework for an autonomous short-video production office.
 
-<!-- dash-content-start -->
+## Structure
 
-A real-time, interactive demonstration of [Cloudflare Workflows](https://developers.cloudflare.com/workflows) with live updates via WebSockets and Durable Objects. This template showcases durable multi-step workflows with time-based delays, event-driven pauses, and real-time status visualization.
+- `src/agents/` contains the 10 specialized worker agents
+- `src/workflows/orchestrator.ts` contains the Chief Orchestrator workflow
+- `src/lib/` contains shared D1 helpers and centralized prompts
+- `src/index.ts` contains HTTP and cron entrypoints
+- `migrations/0001_initial_schema.sql` creates the initial D1 schema
 
-<!-- dash-content-end -->
-
-![Cloudflare Workflows Starter Template](assets/template-screenshot.png)
-
-## Getting Started
-
-### Installation
-
-```bash
-npm install
-```
-
-### Development
+## Commands
 
 ```bash
 npm run dev
-```
-
-Visit `http://localhost:5173` to see the interactive demo.
-
-### Deployment
-
-```bash
+npm run check
+npm run cf-typegen
 npm run deploy
 ```
-
-## Learn More
-
-- [Cloudflare Workflows Documentation](https://developers.cloudflare.com/workflows)
-- [Durable Objects Documentation](https://developers.cloudflare.com/durable-objects)
-- [Workers Documentation](https://developers.cloudflare.com/workers)
