@@ -1,15 +1,15 @@
 import { WorkflowEntrypoint, WorkflowStep } from "cloudflare:workers";
 import type { WorkflowEvent } from "cloudflare:workers";
 
-import { runCopyrightCheck } from "../agents/copyrightCheck";
+import { runCopyrightCheckAgent } from "../agents/copyrightCheck";
 import { runClipEditor } from "../agents/clipEditor";
 import { runOptimization } from "../agents/optimization";
 import { runPerformanceAnalytics } from "../agents/performanceAnalytics";
 import { runPublishing } from "../agents/publishing";
 import { runQualityControl } from "../agents/qualityControl";
-import { runSeoMetadata } from "../agents/seoMetadata";
-import { runTrendResearch } from "../agents/trendResearch";
-import { runVideoAnalysis } from "../agents/videoAnalysis";
+import { runSeoMetadataAgent } from "../agents/seoMetadata";
+import { runTrendResearchAgent } from "../agents/trendResearch";
+import { runVideoAnalysisAgent } from "../agents/videoAnalysis";
 import { runVideoDiscovery } from "../agents/videoDiscovery";
 
 export interface OrchestratorParams {
@@ -25,7 +25,7 @@ export class ChiefOrchestrator extends WorkflowEntrypoint<
 		const { niche } = event.payload;
 
 		const trends = await step.do("agent-2-trend-research", () =>
-			runTrendResearch(this.env, niche),
+			runTrendResearchAgent(this.env, niche),
 		);
 
 		const rawVideos = await step.do("agent-3-video-discovery", () =>
@@ -38,18 +38,23 @@ export class ChiefOrchestrator extends WorkflowEntrypoint<
 		}
 
 		const compliance = await step.do("agent-9-copyright-check", () =>
-			runCopyrightCheck(this.env, [rawVideo]),
-		);
-		const isCopyrightSafe = compliance.some(
-			(result) => result.clipId === rawVideo.id && result.permitted,
+			runCopyrightCheckAgent(this.env, rawVideo),
 		);
 
-		if (!isCopyrightSafe) {
-			return { status: "ABORTED", reason: "Copyright approval not granted" };
+		if (!compliance.isSafe) {
+			return {
+				status: "ABORTED",
+				reason: "Copyright approval not granted",
+				copyrightNotes: compliance.notes,
+			};
 		}
 
 		const timestamps = await step.do("agent-4-video-analysis", () =>
-			runVideoAnalysis(this.env, [rawVideo]),
+			runVideoAnalysisAgent(this.env, {
+				sourceVideoId: rawVideo.id,
+				niche,
+				r2AudioKey: rawVideo.r2Key,
+			}),
 		);
 
 		let finalClipKey: string | null = null;
@@ -88,7 +93,11 @@ export class ChiefOrchestrator extends WorkflowEntrypoint<
 		}
 
 		const seo = await step.do("agent-7-seo-metadata", () =>
-			runSeoMetadata(this.env, [approvedClip]),
+			runSeoMetadataAgent(this.env, {
+				clipId: approvedClip.clipId,
+				clipSummary: timestamps.map((clip) => clip.hook_text).join("\n"),
+				niche,
+			}),
 		);
 		const publishResult = await step.do("agent-8-publishing", () =>
 			runPublishing(this.env, seo),
