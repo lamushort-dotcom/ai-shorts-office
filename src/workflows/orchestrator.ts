@@ -13,53 +13,97 @@ import { runVideoAnalysis } from "../agents/videoAnalysis";
 import { runVideoDiscovery } from "../agents/videoDiscovery";
 
 export interface OrchestratorParams {
-	trigger: "http" | "cron";
-	requestedAt: number;
+	niche: string;
+	triggerSource: "cron" | "manual";
 }
 
 export class ChiefOrchestrator extends WorkflowEntrypoint<
 	Env,
 	OrchestratorParams
 > {
-	async run(
-		event: WorkflowEvent<OrchestratorParams>,
-		step: WorkflowStep,
-	) {
-		const params = event.payload;
+	async run(event: WorkflowEvent<OrchestratorParams>, step: WorkflowStep) {
+		const { niche } = event.payload;
 
-		const trend = await step.do("trend-research", () =>
-			runTrendResearch(this.env),
+		const trends = await step.do("agent-2-trend-research", () =>
+			runTrendResearch(this.env, niche),
 		);
-		const discovered = await step.do("video-discovery", () =>
-			runVideoDiscovery(this.env, trend),
+
+		const rawVideos = await step.do("agent-3-video-discovery", () =>
+			runVideoDiscovery(this.env, trends),
 		);
-		const analyzed = await step.do("video-analysis", () =>
-			runVideoAnalysis(this.env, discovered),
+		const rawVideo = rawVideos[0];
+
+		if (!rawVideo) {
+			return { status: "NO_VIDEO_FOUND", niche };
+		}
+
+		const compliance = await step.do("agent-9-copyright-check", () =>
+			runCopyrightCheck(this.env, [rawVideo]),
 		);
-		const clips = await step.do("clip-editor", () =>
-			runClipEditor(this.env, analyzed),
+		const isCopyrightSafe = compliance.some(
+			(result) => result.clipId === rawVideo.id && result.permitted,
 		);
-		const approved = await step.do("quality-control", () =>
-			runQualityControl(this.env, clips),
+
+		if (!isCopyrightSafe) {
+			return { status: "ABORTED", reason: "Copyright approval not granted" };
+		}
+
+		const timestamps = await step.do("agent-4-video-analysis", () =>
+			runVideoAnalysis(this.env, [rawVideo]),
 		);
-		const copyrighted = await step.do("copyright-check", () =>
-			runCopyrightCheck(this.env, approved),
+
+		let finalClipKey: string | null = null;
+		let approvedClip: { clipId: string; r2Key: string } | null = null;
+		let qcPassed = false;
+
+		for (let attempt = 1; attempt <= 3 && !qcPassed; attempt++) {
+			const draftClips = await step.do(
+				`agent-5-clip-editor-try-${attempt}`,
+				() => runClipEditor(this.env, timestamps),
+			);
+			const draftClip = draftClips[0];
+
+			if (!draftClip) {
+				continue;
+			}
+
+			const qcResults = await step.do(
+				`agent-6-quality-control-try-${attempt}`,
+				() => runQualityControl(this.env, [draftClip]),
+			);
+
+			qcPassed = qcResults.some(
+				(result) =>
+					result.clipId === draftClip.clipId && result.approved,
+			);
+
+			if (qcPassed) {
+				approvedClip = draftClip;
+				finalClipKey = draftClip.r2Key;
+			}
+		}
+
+		if (!qcPassed || !approvedClip || !finalClipKey) {
+			return { status: "FAILED_QC", videoId: rawVideo.id };
+		}
+
+		const seo = await step.do("agent-7-seo-metadata", () =>
+			runSeoMetadata(this.env, [approvedClip]),
 		);
-		const metadata = await step.do("seo-metadata", () =>
-			runSeoMetadata(this.env, copyrighted),
+		const publishResult = await step.do("agent-8-publishing", () =>
+			runPublishing(this.env, seo),
 		);
-		const published = await step.do("publishing", () =>
-			runPublishing(this.env, metadata),
+		const analytics = await step.do("agent-11-performance-analytics", () =>
+			runPerformanceAnalytics(this.env, publishResult),
 		);
-		await step.do("performance-analytics", () =>
-			runPerformanceAnalytics(this.env, published),
-		);
-		await step.do("optimization", () => runOptimization(this.env));
+		await step.do("agent-10-optimization", () => runOptimization(this.env));
 
 		return {
-			trigger: params.trigger,
-			requestedAt: params.requestedAt,
-			status: "completed",
+			status: "COMPLETED",
+			videoId: rawVideo.id,
+			clip: finalClipKey,
+			publications: publishResult,
+			analytics,
 		};
 	}
 }

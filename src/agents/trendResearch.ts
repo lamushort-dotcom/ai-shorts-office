@@ -1,4 +1,7 @@
-export async function runTrendResearch(env: Env) {
+export async function runTrendResearch(env: Env, niche: string) {
 	void env.AI;
-	return { topic: null, keywords: [] as string[] };
+	return {
+		topic: niche,
+		keywords: [`${niche} tips`, `${niche} viral 2026`],
+	};
 }
